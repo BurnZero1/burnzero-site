@@ -6,12 +6,12 @@ import { useEffect, useRef, useState } from "react";
 // BurnZero • Homepage. All geometry, controls and styles are local to this file.
 const demoURL = "/request-demo";
 const links = [
-  ["#how-it-works", "Cómo funciona"],
+  ["#como-funciona", "Cómo funciona"],
   ["#platform", "Plataforma"],
+  ["#evidencia", "Evidencia"],
   ["#industries", "Industrias"],
-  ["#contact", "Contacto"],
+  ["#preguntas", "Preguntas"],
 ];
-
 type Point = [number, number];
 const unit = (v: number) => Math.max(0, Math.min(1, v));
 
@@ -274,6 +274,7 @@ function makeRenderer(ctx: CanvasRenderingContext2D) {
 function Relief() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [joined, setJoined] = useState(false);
+  const [inspected, setInspected] = useState(false);
   const [failed, setFailed] = useState(false);
   const animate = useRef<(value: boolean) => void>(() => {});
   useEffect(() => {
@@ -290,6 +291,7 @@ function Relief() {
     let frame = 0,
       previous = 0,
       active = true,
+      inspecting = false,
       closed = false;
     let x = 0,
       y = 0,
@@ -304,7 +306,13 @@ function Relief() {
       previous = now;
       const turn = motion.matches ? 0.64 : 0.64 + x * 0.21 + progress * 0.33 + (closed ? 0.18 : 0);
       const tilt = motion.matches ? 0.46 : 0.46 - y * 0.074 + progress * 0.064;
-      const distance = closed ? 0 : motion.matches ? 1 : 1 - progress;
+      const distance = closed
+        ? 0
+        : inspecting
+          ? 1.14
+          : motion.matches
+            ? 1
+            : 1 - unit((progress - 0.22) / 0.78);
       yaw += (turn - yaw) * speed;
       pitch += (tilt - pitch) * speed;
       spread += (distance - spread) * speed;
@@ -324,6 +332,10 @@ function Relief() {
       if (!active) return;
       const r = panel.getBoundingClientRect();
       progress = unit((-r.top - 5) / Math.max(1, r.height * 0.69));
+      el.parentElement?.toggleAttribute(
+        "data-reveal",
+        progress > 0.05 && progress < 0.6 && !motion.matches && !closed,
+      );
       request();
     }
     function resize() {
@@ -364,8 +376,9 @@ function Relief() {
     document.addEventListener("visibilitychange", scroll);
     motion.addEventListener("change", rest);
     animate.current = (value) => {
+      inspecting = !value;
       closed = value;
-      request();
+      scroll();
     };
     resize();
     return () => {
@@ -382,7 +395,7 @@ function Relief() {
     };
   }, []);
   return (
-    <figure className="bz-figure">
+    <figure className="bz-figure" data-detail={inspected && !joined} data-closed={joined}>
       {failed ? (
         <div className="bz-fallback">
           <Contours />
@@ -393,15 +406,25 @@ function Relief() {
           width="900"
           height="840"
           role="img"
-          aria-label="Relieve en 3D sobre un certificado verde y una base de registros de emisiones."
+          aria-label="Tres capas en 3D. El relieve representa el impacto ambiental, la capa verde es el certificado de compensación y la base es el registro en blockchain."
         />
       )}
       {!failed && (
         <figcaption>
+          <div className="bz-labels" aria-hidden="true">
+            <span>Impacto ambiental</span>
+            <span>Certificado</span>
+            <span>Registro en blockchain</span>
+          </div>
           <button
             type="button"
             className="bz-model-action"
             onClick={() => {
+              if (!inspected) {
+                setInspected(true);
+                animate.current(false);
+                return;
+              }
               animate.current(!joined);
               setJoined(!joined);
             }}
@@ -420,7 +443,7 @@ function Relief() {
               <path d="M2 8 12 3 22 8 12 13Z" />
               <path d="m2 12 10 5 10-5m-20 4 10 5 10-5" />
             </svg>
-            {joined ? "Separar capas" : "Unir capas"}
+            {!inspected ? "Explorar capas" : joined ? "Separar capas" : "Unir capas"}
           </button>
         </figcaption>
       )}
@@ -431,7 +454,7 @@ function Relief() {
 function Brand() {
   return (
     <a className="bz-brand" href="#inicio" aria-label="BurnZero, inicio">
-      <Image src="/logo.png" alt="" width={40} height={40} priority unoptimized />
+      <Image src="/brand-logo.png" alt="" width={53} height={53} priority unoptimized />
       <span>
         Burn<span>Zero</span>
       </span>
@@ -502,113 +525,391 @@ function Navigation() {
   );
 }
 
-const steps = [
+const pdfUrl = "/BurnZero-ejemplo.pdf";
+// This is a separate reference from the former site, not proof of the fictional record below.
+const testTransaction =
+  "https://sepolia.etherscan.io/tx/0x529f6cd24d243b1b5fd1ac73d501ca6222a716ab62f88784606074a4040f309b#eventlog";
+const lots = [
+  ["01–07 sep", 34, 1590],
+  ["08–14 sep", 35, 1710],
+  ["15–21 sep", 36, 1870],
+  ["22–30 sep", 37, 1760],
+] as const;
+const volume = lots.reduce((sum, lot) => sum + lot[2], 0);
+const count = lots.reduce((sum, lot) => sum + lot[1], 0);
+const fmt = (v: number) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+const tour = [
   {
+    name: "Emisiones",
     title: "Registra las emisiones",
-    text: "FleetMagic envía los consumos de combustible. BurnZero registra la deuda de CO₂ de cada empresa en Polygon y la mantiene pendiente hasta que tenga respaldo.",
-    state: "Pendiente",
-    certificate: "Por recibir",
-    amount: "0",
-    status: "PENDING",
+    help: "Agrupa el consumo por empresa y periodo. En este ejemplo hay 142 registros pendientes de compensación.",
+    status: "Pendiente",
   },
   {
-    title: "Verifica el certificado",
-    text: "La IA extrae del PDF el titular, el identificador y las toneladas compensadas. BurnZero compara esos datos con los registros pendientes de la empresa.",
-    state: "Certificado verificado",
-    certificate: "FONAFIFO",
-    amount: "6.930",
-    status: "PENDING",
+    name: "Certificado",
+    title: "Comprueba el certificado",
+    help: "BurnZero compara el titular y las toneladas del PDF con los datos de la empresa. También revisa si la transferencia ya se utilizó.",
+    status: "Verificado",
   },
   {
-    title: "Concilia y guarda la prueba",
-    text: "Cuando coinciden la empresa y las toneladas, cada registro queda vinculado a su certificado. Tu equipo puede consultar la prueba en Polygon para una auditoría.",
-    state: "Conciliado",
-    certificate: "FONAFIFO",
-    amount: "6.930",
-    status: "COMPLETED",
+    name: "Evidencia",
+    title: "Consulta el resultado",
+    help: "Cada registro queda vinculado al certificado. Revisa la conciliación y descarga el resumen que compartirías con auditoría.",
+    status: "Conciliado",
   },
 ];
 
 function Process() {
   const [stage, setStage] = useState(0);
-  const item = steps[stage];
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const node = section.current;
+    if (!node) return;
+    const allowed = window.matchMedia(
+      "(min-width: 1024px) and (min-height: 805px) and (prefers-reduced-motion: no-preference)",
+    );
+    let raf = 0,
+      last = -1;
+    function read() {
+      raf = 0;
+      if (!allowed.matches || !node) return;
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom <= 0 || rect.top >= innerHeight) return;
+      const progress = unit((82 - rect.top) / Math.max(1, rect.height - (innerHeight - 82)));
+      const next = progress < 0.28 ? 0 : progress < 0.7 ? 1 : 2;
+      if (next !== last) {
+        last = next;
+        setStage(next);
+      }
+    }
+    const update = () => {
+      if (!raf && allowed.matches) raf = requestAnimationFrame(read);
+    };
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    allowed.addEventListener("change", update);
+    update();
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      allowed.removeEventListener("change", update);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+  const step = tour[stage];
+  const done = stage === 2;
   return (
-    <section id="how-it-works" className="bz-how bz-section">
-      <div className="bz-wrap bz-how-grid">
-        <div>
-          <p className="bz-kicker">Cómo funciona</p>
-          <h2>
-            Del consumo <br />
-            al certificado.
-          </h2>
-          <div className="bz-stages">
-            {steps.map((step, i) => (
-              <div key={step.title} className={i === stage ? "bz-stage is-active" : "bz-stage"}>
-                <h3>
-                  <button
-                    type="button"
-                    aria-expanded={i === stage}
-                    aria-disabled={i === stage}
-                    aria-controls={"bz-step-" + i}
-                    onClick={() => setStage(i)}
-                  >
-                    <span className="bz-number">0{i + 1}</span>
-                    {step.title}
-                    <span className="bz-plus" aria-hidden="true" />
-                  </button>
-                </h3>
-                <p id={"bz-step-" + i} hidden={i !== stage}>
-                  {step.text}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="bz-sheet-wrap">
-          <div className="bz-sheet">
-            <div className="bz-sheet-top">
-              <span>Acme Corp</span>
-              <span>Ejemplo</span>
+    <section id="como-funciona" ref={section} className="bzt-track">
+      <span id="how-it-works" className="bz-anchor" />
+      <div className="bzt-pin">
+        <div className="bz-wrap">
+          <div className="bzt-heading">
+            <div>
+              <p className="bz-kicker">Cómo funciona</p>
+              <h2>Del consumo al certificado.</h2>
             </div>
-            <div className="bz-sheet-debt">
-              Deuda registrada
-              <strong>
-                6.930 <small>t CO₂</small>
-              </strong>
-            </div>
-            <div className="bz-bars" data-step={stage} aria-hidden="true">
-              {Array.from({ length: 71 }, (_, i) => (
-                <span key={i} style={{ transitionDelay: i * 5 + "ms" }} />
+            <div className="bzt-tabs" role="group" aria-label="Etapas de la demostración">
+              {tour.map((part, i) => (
+                <button type="button" key={part.name} aria-pressed={i === stage} onClick={() => setStage(i)}>
+                  <span>0{i + 1}</span>
+                  {part.name}
+                </button>
               ))}
             </div>
-            <dl aria-live="polite" aria-atomic="true">
-              <div>
-                <dt>Registros conciliados</dt>
-                <dd>{stage === 2 ? "142" : "0"} de 142</dd>
-              </div>
-              <div>
-                <dt>Certificado</dt>
-                <dd>{item.certificate}</dd>
-              </div>
-              <div>
-                <dt>Compensación verificada</dt>
-                <dd>{item.amount} t CO₂</dd>
-              </div>
-              <div>
-                <dt>Estado en Polygon</dt>
-                <dd className="bz-mono">{item.status}</dd>
-              </div>
-            </dl>
-            <div className="bz-sheet-footer">
-              <span className="bz-state" data-ready={stage === 2}>
-                <span aria-hidden="true" />
-                {item.state}
+          </div>
+          <div className="bzt-window" data-stage={stage}>
+            <div className="bzt-bar">
+              <span>
+                Flota Modelo <small>Septiembre de 2026</small>
               </span>
-              <button type="button" onClick={() => setStage((stage + 1) % 3)}>
-                {["Verificar PDF", "Conciliar", "Reiniciar"][stage]}
-              </button>
+              <span>Datos simulados</span>
+            </div>
+            <div className="bzt-split">
+              <div className="bzt-data">
+                <div className="bzt-summary">
+                  <div>
+                    Emisiones registradas
+                    <strong>
+                      {fmt(volume)} <small>t CO₂</small>
+                    </strong>
+                  </div>
+                  <div>
+                    Saldo pendiente
+                    <strong>
+                      {fmt(done ? 0 : volume)} <small>t CO₂</small>
+                    </strong>
+                  </div>
+                </div>
+                <div className="bzt-table">
+                  <table>
+                    <caption>Registros de emisiones de septiembre por periodo</caption>
+                    <thead>
+                      <tr>
+                        <th>Periodo</th>
+                        <th>Registros</th>
+                        <th>t CO₂</th>
+                        <th>Conciliados</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lots.map(([period, n, t], i) => (
+                        <tr key={period}>
+                          <td>{period}</td>
+                          <td>{n}</td>
+                          <td>{fmt(t)}</td>
+                          <td>
+                            <i style={{ transitionDelay: i * 80 + "ms" }} />
+                            {done ? n : 0} de {n}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="bzt-progress">
+                  <span>
+                    {done ? count : 0} de {count} registros conciliados
+                  </span>
+                  <span>{done ? "100" : "0"} %</span>
+                </div>
+                <div className="bzt-meter">
+                  <span />
+                </div>
+              </div>
+              <div className="bzt-detail" aria-live="polite" aria-atomic="true">
+                <div className="bzt-state">
+                  <i />
+                  {step.status}
+                </div>
+                <h3>{step.title}</h3>
+                <p>{step.help}</p>
+                <div className="bzt-mini" key={stage}>
+                  {stage === 0 ? (
+                    <div className="bzt-rows">
+                      <span>Consumo de combustible</span>
+                      <strong>142 registros</strong>
+                      <svg viewBox="0 0 140 42" aria-hidden="true">
+                        {Array.from({ length: 28 }, (_, i) => (
+                          <path
+                            key={i}
+                            style={{ animationDelay: i * 15 + "ms" }}
+                            d={"M" + (2 + i * 5) + " 42V" + (3 + ((i * 47) % 32))}
+                          />
+                        ))}
+                      </svg>
+                    </div>
+                  ) : stage === 1 ? (
+                    <div className="bzt-paper">
+                      <span className="bzt-fold" aria-hidden="true">
+                        PDF
+                      </span>
+                      <div>
+                        <strong>CERT-DEMO-042</strong>
+                        <span>Titular y volumen coinciden</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bzt-paper">
+                      <svg
+                        aria-hidden="true"
+                        width="38"
+                        height="38"
+                        viewBox="0 0 40 40"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                      >
+                        <circle cx="20" cy="20" r="17" />
+                        <path d="m11 20 6 6 12-13" />
+                      </svg>
+                      <div>
+                        <strong>{fmt(volume)} t CO₂ conciliadas</strong>
+                        <span>Saldo pendiente de 0 t CO₂</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="bzt-controls">
+                  {done ? (
+                    <>
+                      <a href="#evidencia" className="bzt-next">
+                        Ver evidencia
+                      </a>
+                      <a href={demoURL}>Solicitar demo</a>
+                      <button type="button" onClick={() => setStage(0)}>
+                        Reiniciar
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="bzt-next" onClick={() => setStage(stage + 1)}>
+                      {stage === 0 ? "Verificar PDF de ejemplo" : "Conciliar registros"}
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ContextBand() {
+  return (
+    <section className="bzt-context" id="problema">
+      <div className="bz-wrap">
+        <h2>¿Qué certificado cubre cada consumo?</h2>
+        <p>
+          Los consumos están en una hoja de cálculo y los certificados llegan por correo. BurnZero reúne
+          ambos, comprueba a quién pertenecen y muestra qué toneladas siguen pendientes.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function Evidence() {
+  return (
+    <section className="bzt-proof bz-section" id="evidencia">
+      <div className="bz-wrap bzt-proof-inner">
+        <div>
+          <p className="bz-kicker">Evidencia de ejemplo</p>
+          <h2>Abre el informe de conciliación.</h2>
+          <p className="bz-lede">
+            Revisa cómo se agrupan 142 registros de consumo bajo un mismo certificado. El informe incluye el
+            periodo, el volumen por lote y el saldo final.
+          </p>
+          <div className="bz-actions">
+            <a className="bz-button" href={pdfUrl} download="BurnZero-ejemplo.pdf">
+              Descargar PDF
+            </a>
+            <a className="bz-link" href={demoURL}>
+              Solicitar una demo
+            </a>
+          </div>
+          <details className="bzt-chain">
+            <summary>¿Cómo se consulta la prueba en blockchain?</summary>
+            <p>
+              La referencia de la operación permite consultar su registro en un explorador. Este enlace abre
+              una transacción de prueba en Sepolia, independiente del caso ficticio de Flota Modelo.
+            </p>
+            <a href={testTransaction} rel="noopener noreferrer" target="_blank">
+              Ver transacción de prueba en Sepolia
+            </a>
+          </details>
+        </div>
+        <a
+          className="bzt-dossier"
+          href={pdfUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Abrir informe de ejemplo en otra pestaña"
+        >
+          <div className="bzt-page">
+            <div className="bzt-doc-top">
+              <span>BurnZero</span>
+              <span>Ejemplo</span>
+            </div>
+            <span className="bzt-doc-title">Flota Modelo</span>
+            <span>Septiembre de 2026</span>
+            <div className="bzt-doc-line">
+              <span>Certificado simulado</span>
+              <strong>CERT-DEMO-042</strong>
+            </div>
+            <div className="bzt-doc-line">
+              <span>Emisiones</span>
+              <strong>{fmt(volume)} t CO₂</strong>
+            </div>
+            <div className="bzt-doc-line">
+              <span>Compensación</span>
+              <strong>{fmt(volume)} t CO₂</strong>
+            </div>
+            <div className="bzt-doc-line">
+              <span>Saldo pendiente</span>
+              <strong>0 t CO₂</strong>
+            </div>
+            <div className="bzt-doc-bottom">
+              <span>Ver PDF de ejemplo</span>
+              <svg
+                width="78"
+                height="60"
+                aria-hidden="true"
+                viewBox="0 0 84 84"
+                stroke="currentColor"
+                fill="none"
+                strokeWidth=".75"
+              >
+                {Array.from({ length: 20 }, (_, i) => (
+                  <ellipse
+                    key={i}
+                    cx="42"
+                    cy="42"
+                    rx="39"
+                    ry="20"
+                    transform={"rotate(" + 9 * i + " 42 42)"}
+                  />
+                ))}
+                <path d="M30 42l8 8 16-17" strokeWidth="3" />
+              </svg>
+            </div>
+          </div>
+        </a>
+      </div>
+    </section>
+  );
+}
+const questions = [
+  [
+    "¿Qué necesito para comenzar?",
+    "Los registros de emisiones por empresa y periodo. Si ya tienes certificados de compensación, prepara también los PDF y los datos del titular para revisar cómo se vinculan.",
+  ],
+  [
+    "¿Puedo usar BurnZero si no tengo FleetMagic?",
+    "FleetMagic es una vía de entrada de datos. Si utilizas otro sistema, en la demo podemos revisar tus archivos y las opciones de importación o conexión por API.",
+  ],
+  [
+    "¿Cómo se revisa un certificado de FONAFIFO?",
+    "BurnZero compara los datos extraídos del PDF, como la cédula jurídica y el volumen, con los registros pendientes. El número de transferencia permite detectar reutilizaciones.",
+  ],
+  [
+    "¿Qué pasa si mi certificado cubre más de lo que emití?",
+    "El saldo sobrante puede quedar reservado en fondos UCC para asignarlo a registros posteriores de la misma empresa.",
+  ],
+  [
+    "¿Qué puede revisar un auditor?",
+    "Puede consultar la relación entre registros, certificados y toneladas, además del informe en PDF y la referencia de la transacción. El documento original sigue siendo necesario para revisar los datos de origen.",
+  ],
+  [
+    "¿Cómo se protege la información de mi empresa?",
+    "Los registros se organizan por empresa. Antes de integrar tus datos, solicita una revisión de los permisos de acceso, las condiciones de almacenamiento y los datos que se incluyen en la referencia pública.",
+  ],
+  [
+    "¿Cuánto cuesta implementar BurnZero?",
+    "Solicita una demo e indica el volumen de registros, las empresas y las integraciones que necesitas. Con ese contexto el equipo puede preparar una propuesta para tu operación.",
+  ],
+];
+function FAQ() {
+  return (
+    <section id="preguntas" className="bz-industries bzt-faq bz-section">
+      <div className="bz-wrap bz-industries-inner">
+        <div>
+          <p className="bz-kicker">Preguntas frecuentes</p>
+          <h2>Antes de empezar.</h2>
+          <a href="mailto:chamorro@burn-zero.com" className="bz-link">
+            Hacer otra pregunta
+          </a>
+        </div>
+        <div className="bz-audiences">
+          {questions.map(([question, answer]) => (
+            <details key={question}>
+              <summary>
+                {question}
+                <span aria-hidden="true" className="bz-plus" />
+              </summary>
+              <p>{answer}</p>
+            </details>
+          ))}
         </div>
       </div>
     </section>
@@ -665,13 +966,14 @@ const audiences = [
   ],
   [
     "Auditores y consultores",
-    "Sigue el recorrido de una compensación desde el registro original hasta el PDF del certificado y la referencia de la transacción en Polygon.",
+    "Sigue el recorrido de una compensación desde el registro original hasta el PDF del certificado y la referencia de la transacción en blockchain.",
   ],
 ];
 
 function Platform() {
   return (
     <section className="bz-platform bz-section" id="platform">
+      <span className="bz-anchor" id="plataforma" />
       <div className="bz-wrap">
         <div className="bz-platform-intro">
           <p className="bz-kicker">Plataforma</p>
@@ -686,10 +988,10 @@ function Platform() {
                 <path key={i} d={"M3 " + (3 + i * 4) + " l23 13 34 -13"} />
               ))}
             </svg>
-            <h3>Deuda por empresa</h3>
+            <h3>Consumos por empresa</h3>
             <p>
-              Consulta en el panel lo emitido y lo compensado. Revisa el detalle por combustible y volumen sin
-              mezclar las cuentas de tus clientes.
+              Consulta los consumos que llegan de FleetMagic por empresa, combustible y volumen. Identifica
+              las emisiones que siguen pendientes de compensación.
             </p>
           </article>
           <article>
@@ -698,10 +1000,10 @@ function Platform() {
                 <ellipse key={i} cx={18 + i * 4.7} cy="25" rx="15" ry="20" />
               ))}
             </svg>
-            <h3>Conciliación verificable</h3>
+            <h3>Certificados de FONAFIFO</h3>
             <p>
-              Relaciona los datos extraídos de cada certificado con los registros de CO₂. Consulta qué
-              toneladas cubre y la prueba de la operación en Polygon.
+              Comprueba a qué empresa corresponde el PDF. El número de transferencia evita que el mismo
+              certificado se aplique dos veces.
             </p>
           </article>
           <article>
@@ -712,8 +1014,8 @@ function Platform() {
             </svg>
             <h3>API y reportes ESG</h3>
             <p>
-              Conecta tus sistemas de operación y cumplimiento con BurnZero. Utiliza los registros conciliados
-              como respaldo para tus informes de sostenibilidad.
+              Conecta tu sistema por API. Prepara tus reportes de sostenibilidad con los registros
+              conciliados, el certificado y la referencia en blockchain.
             </p>
           </article>
         </div>
@@ -739,28 +1041,31 @@ export default function BurnZeroLandingPage() {
                 Cada tonelada,<em>con su respaldo.</em>
               </h1>
               <p className="bz-lede">
-                BurnZero vincula tus emisiones de CO₂ con los certificados de compensación y deja una prueba
-                en blockchain para cada auditoría.
+                Concilia las emisiones de tu empresa con certificados oficiales de compensación. Identifica
+                saldos pendientes y prepara evidencia verificable para tus auditorías ambientales.
               </p>
               <div className="bz-actions">
                 <a className="bz-button" href={demoURL}>
-                  Agendar demo
+                  Solicitar una demo
                 </a>
-                <a className="bz-link" href="#how-it-works">
-                  Cómo funciona
+                <a className="bz-link" href="#como-funciona">
+                  Ver demostración
                 </a>
               </div>
             </div>
             <Relief />
           </div>
         </section>
+        <ContextBand />
         <Process />
         <Platform />
+        <Evidence />
         <section id="industries" className="bz-industries bz-section">
+          <span className="bz-anchor" id="audiencias" />
           <div className="bz-wrap bz-industries-inner">
             <div>
               <p className="bz-kicker">Industrias</p>
-              <h2>Una misma prueba para cada equipo.</h2>
+              <h2>¿Quién usa BurnZero?</h2>
             </div>
             <div className="bz-audiences">
               {audiences.map(([title, text], i) => (
@@ -775,7 +1080,9 @@ export default function BurnZeroLandingPage() {
             </div>
           </div>
         </section>
+        <FAQ />
         <section id="contact" className="bz-contact">
+          <span className="bz-anchor" id="contacto" />
           <div className="bz-wrap">
             <Contours />
             <div className="bz-contact-copy">
@@ -789,9 +1096,9 @@ export default function BurnZeroLandingPage() {
               </p>
               <div className="bz-actions">
                 <a href={demoURL} className="bz-button">
-                  Agendar demo
+                  Solicitar una demo
                 </a>
-                <a className="bz-link" href={demoURL}>
+                <a className="bz-link" href="mailto:chamorro@burn-zero.com">
                   Contactar ventas
                 </a>
               </div>
@@ -803,7 +1110,7 @@ export default function BurnZeroLandingPage() {
         <div className="bz-wrap">
           <Brand />
           <a href="mailto:chamorro@burn-zero.com">chamorro@burn-zero.com</a>
-          <span>© 2026 BurnZero. Todos los derechos reservados.</span>
+          <span>© {new Date().getFullYear()} BurnZero. Todos los derechos reservados.</span>
         </div>
       </footer>
     </div>
@@ -839,10 +1146,10 @@ const css = `
 .bz-header{position:sticky;top:0;z-index:9;background:rgba(14,18,16,.96);border-bottom:1px solid var(--line)}
 .bz-header-inner,.bz-links,.bz-site .bz-brand,.bz-actions,.bz-footer .bz-wrap{display:flex;align-items:center}
 .bz-header-inner{height:calc(var(--nav) - 1px);justify-content:space-between;gap:20px}
-.bz-site .bz-brand{gap:10px;font:600 1.53rem/1 var(--sans);letter-spacing:-.055em;color:var(--lime);width:fit-content;white-space:nowrap}
+.bz-site .bz-brand{gap:6px;font:600 1.53rem/1 var(--sans);letter-spacing:-.055em;color:var(--lime);width:fit-content;white-space:nowrap}
 .bz-brand>span>span{color:var(--white)}
-.bz-brand img{width:37px;height:37px;object-fit:contain;border-radius:5px}
-.bz-links{gap:clamp(22px,3vw,50px);font-size:.945rem;color:#cdd2cd}
+.bz-brand img{width:53px;height:53px;object-fit:contain;border-radius:5px}
+.bz-links{gap:clamp(17px,2vw,38px);font-size:.945rem;color:#cdd2cd}
 .bz-links a{transition:color .18s}
 .bz-links a:hover,.bz-footer a:hover{color:var(--lime)}
 .bz-site .bz-nav-cta{order:3;display:inline-flex;align-items:center;justify-content:center;padding:0 23px;height:44px;border:1px solid #c5cfc36b;border-radius:7px;font-size:.94rem;font-weight:500;transition:background .2s,color .2s}
@@ -873,46 +1180,16 @@ const css = `
 .bz-site .bz-model-action:hover{color:var(--lime)}
 .bz-section,.bz-contact{padding-block:clamp(85px,8.5vw,155px)}
 .bz-site h2{font-size:clamp(2.6rem,4.65vw,5.25rem)}
-.bz-how,.bz-industries{background:var(--soft);color:var(--ink)}
-.bz-how .bz-kicker,.bz-industries .bz-kicker{color:#3f6325}
-.bz-how-grid,.bz-industries-inner{display:grid;grid-template-columns:43% 49%;justify-content:space-between;align-items:center}
-.bz-stages{margin-top:clamp(36px,4vw,68px);border-top:1px solid var(--edge)}
-.bz-stage,.bz-audiences details{border-bottom:1px solid var(--edge)}
-.bz-stage h3{font-size:clamp(1.1rem,1.52vw,1.6rem);font-weight:500;letter-spacing:-.032em}
-.bz-stage h3 button,.bz-audiences summary{width:100%;display:flex;align-items:center;gap:20px;padding:24px 0;line-height:1.27}
-.bz-stage h3 button{cursor:pointer}
-.bz-stage .bz-number{font:400 .875rem/1.2 var(--mono);letter-spacing:0;color:#586857}
-.bz-stage.is-active .bz-number{color:#3f6721}
-.bz-stage.is-active button{cursor:default}
-.bz-stage p,.bz-audiences p,.bz-features p{color:#526052;font-size:1.025rem;line-height:1.67;text-wrap:pretty}
-.bz-stage p{padding:0 22px 26px 37px}
+.bz-industries{background:var(--soft);color:var(--ink)}
+.bz-industries .bz-kicker{color:#3f6325}
+.bz-industries-inner{display:grid;grid-template-columns:43% 49%;justify-content:space-between;align-items:center}
+.bz-audiences details{border-bottom:1px solid var(--edge)}
+.bz-audiences summary{width:100%;display:flex;align-items:center;gap:20px;padding:24px 0;line-height:1.27}
+.bz-audiences p,.bz-features p{color:#526052;font-size:1.025rem;line-height:1.67;text-wrap:pretty}
 .bz-plus{position:relative;display:block;width:18px;height:18px;flex:0 0 18px;margin-left:auto}
 .bz-plus:before,.bz-plus:after{content:"";position:absolute;top:50%;left:0;height:1.5px;background:currentColor;width:100%;transition:transform .23s}
 .bz-plus:after{transform:rotate(90deg)}
-.is-active .bz-plus:after,.bz-audiences [open] .bz-plus:after{transform:rotate(0deg)}
-.bz-sheet-wrap{display:grid;place-items:center;padding:clamp(26px,4.2vw,70px);background-color:#e0e7d9;background-image:radial-gradient(#3d5d392b .9px,transparent 1px);background-size:13px 13px;min-height:100%;border-radius:10px}
-.bz-sheet{width:100%;max-width:490px;background:#fff;color:#162419;padding:clamp(24px,2.6vw,44px);box-shadow:0 24px 50px -20px #1c331d38,0 2px 6px #1c331d0a;border:1px solid #d8e1d5;border-radius:4px;font-variant-numeric:tabular-nums}
-.bz-sheet-top,.bz-sheet-footer,.bz-sheet dl div{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.bz-sheet-top{font-weight:600;font-size:1.12rem;letter-spacing:-.025em;padding-bottom:19px;border-bottom:1px solid var(--edge)}
-.bz-sheet-top span+span,.bz-mono{font:500 .79rem/1.4 var(--mono);letter-spacing:.065em;color:#566653;text-transform:uppercase}
-.bz-sheet-debt{margin-top:25px;font-size:.94rem;color:#536252}
-.bz-sheet-debt strong{display:block;font-size:clamp(2.8rem,4.4vw,5rem);font-weight:500;line-height:1.25;letter-spacing:-.058em;color:var(--ink)}
-.bz-sheet-debt small{font-size:.43em;letter-spacing:-.04em}
-.bz-bars{margin:18px 0 24px;display:flex;gap:2px;height:40px;align-items:end}
-.bz-bars span{flex:1;height:100%;background:#dbe2d7;transition:background .2s, height .3s}
-.bz-bars span:nth-child(5n+1){height:79%}
-.bz-bars[data-step="1"] span{background:#91b95b}
-.bz-bars[data-step="2"] span{background:#446e24;height:100%}
-.bz-sheet dl{font-size:.935rem}
-.bz-sheet dl div{padding:9px 0}
-.bz-sheet dt{color:#526352}
-.bz-sheet dd{text-align:right;font-weight:500}
-.bz-sheet-footer{margin-top:18px;padding-top:20px;border-top:1px dashed #afbdac;font-size:.92rem;flex-wrap:wrap}
-.bz-state{display:flex;align-items:center;gap:7px}
-.bz-state>span{width:8px;height:8px;border-radius:50%;background:#d89124}
-.bz-state[data-ready="true"]>span{background:#4a801c}
-.bz-sheet-footer button{background:#1d301f;color:#f4f7f3;font-size:.89rem;min-height:44px;padding:0 16px;text-align:center;border-radius:5px;transition:background .2s}
-.bz-sheet-footer button:hover{background:#345630}
+.bz-audiences [open] .bz-plus:after{transform:rotate(0deg)}
 .bz-platform{background:#142019}
 .bz-platform-intro{display:grid;grid-template-columns:33% 67%;align-items:start}
 .bz-platform .bz-kicker{margin-top:12px}
@@ -926,7 +1203,7 @@ const css = `
 .bz-audiences summary{font-weight:500;font-size:clamp(1.165rem,1.6vw,1.75rem);letter-spacing:-.027em;list-style:none}
 .bz-audiences summary::-webkit-details-marker{display:none}
 .bz-audiences p{max-width:50ch;padding:0 26px 28px 0}
-.bz-audiences summary:hover,.bz-stage button:hover{color:#466d27}
+.bz-audiences summary:hover{color:#466d27}
 .bz-contact{position:relative;overflow:hidden}
 .bz-contact-copy{position:relative;z-index:1;width:55%}
 .bz-contact .bz-contours{color:#bcec7d;opacity:.68;position:absolute;width:67%;height:100%;top:0;right:-6%;mask-image:linear-gradient(90deg,transparent 0%,black 60%);-webkit-mask-image:linear-gradient(90deg,transparent 0%,black 60%)}
@@ -939,9 +1216,8 @@ const css = `
 @media(max-width:1080px){
  .bz-site{--gutter:5vw}
  .bz-figure{width:108%;margin-left:-3%}
- .bz-links{font-size:.9rem;gap:18px}
- .bz-how-grid,.bz-industries-inner{grid-template-columns:44% 51%}
- .bz-sheet-wrap{padding:26px}
+ .bz-links{font-size:.89rem;gap:15px}
+ .bz-industries-inner{grid-template-columns:44% 51%}
  .bz-copy .bz-lede{max-width:96%}
 }
 @media(max-width:900px){
@@ -956,10 +1232,7 @@ const css = `
  .bz-links.is-open{display:block}
  .bz-links a{display:block;padding:15px 0;border-top:1px solid var(--line)}
  .bz-opening{min-height:580px}
- .bz-how-grid,.bz-industries-inner{grid-template-columns:minmax(0,1fr);gap:46px}
- .bz-sheet-wrap{padding:52px 28px}
- .bz-sheet{max-width:520px;padding:34px}
- .bz-stages{margin-top:34px}
+ .bz-industries-inner{grid-template-columns:minmax(0,1fr);gap:46px}
  .bz-features{grid-template-columns:minmax(0,1fr);gap:36px}
  .bz-features article{display:grid;grid-template-columns:80px 1fr;column-gap:18px}
  .bz-features svg{grid-row:1/3}
@@ -972,7 +1245,7 @@ const css = `
 @media(max-width:760px){
  .bz-site{--gutter:clamp(20px,6vw,44px);--nav:68px}
  .bz-site .bz-brand{font-size:1.29rem;gap:7px}
- .bz-brand img{width:31px;height:31px}
+ .bz-brand img{width:41px;height:41px}
  .bz-header-inner{gap:10px}
  .bz-site .bz-nav-cta{font-size:.88rem;min-height:40px;height:auto;padding:0 14px}
  .bz-hero{background:radial-gradient(ellipse 76% 34% at 50% 72%,#1b291a 0%,transparent 94%),var(--bg)}
@@ -988,11 +1261,10 @@ const css = `
  .bz-figure{width:105%;margin:0;justify-self:center;max-width:540px}
  .bz-figure figcaption{bottom:-19px}
  .bz-section,.bz-contact{padding-block:70px}
- .bz-stage h3 button,.bz-audiences summary{gap:14px;padding-block:20px}
- .bz-stage p,.bz-audiences p,.bz-features p{font-size:1rem;line-height:1.55}
- .bz-stage p{padding:0 0 23px 31px}
+ .bz-audiences summary{gap:14px;padding-block:20px}
+ .bz-audiences p,.bz-features p{font-size:1rem;line-height:1.55}
  .bz-audiences p{padding:0 12px 22px 0}
- .bz-how-grid,.bz-industries-inner{gap:34px}
+ .bz-industries-inner{gap:34px}
  .bz-platform .bz-kicker{margin-top:0}
  .bz-features{margin-top:33px;padding-top:33px}
  .bz-features article{grid-template-columns:54px 1fr;gap:0 15px}
@@ -1003,30 +1275,247 @@ const css = `
  .bz-contact .bz-contours{width:132%;height:200px;right:-14%;top:auto;bottom:-42px;mask-image:linear-gradient(transparent,#000);-webkit-mask-image:linear-gradient(transparent,#000)}
  .bz-footer .bz-wrap{display:grid;justify-content:start;gap:17px;padding-block:30px}
 }
-@media(max-width:510px){
- .bz-sheet-wrap{padding:20px 12px}
- .bz-sheet{padding:21px 17px}
- .bz-sheet dl{font-size:.875rem}
- .bz-sheet-footer{font-size:.875rem}
- .bz-sheet-footer button{padding:0 13px}
- .bz-sheet-debt strong{font-size:2.75rem}
- .bz-bars{gap:1.5px;height:32px}
-}
 @media(max-width:380px){
  .bz-site{--gutter:16px}
  .bz-site .bz-brand{font-size:1.16rem;gap:5px}
- .bz-brand img{width:26px;height:26px}
+ .bz-brand img{width:32px;height:32px}
  .bz-header-inner{gap:6px}
  .bz-site .bz-nav-cta{padding:0 11px;font-size:.84rem}
  .bz-site h1{font-size:11.7vw}
  .bz-actions{gap:8px 16px}
  .bz-site .bz-button{padding:0 16px}
  .bz-site .bz-link,.bz-site .bz-button{font-size:.89rem}
- .bz-sheet-wrap{padding:0;background:none}
- .bz-sheet{padding:18px 12px}
 }
 @media(prefers-reduced-motion:reduce){
  .bz-site *,.bz-site *:after,.bz-site *:before{transition:none!important;animation:none!important}
  .bz-site .bz-button:hover{transform:none}
 }
+
+/* The figure opens as the visitor scrolls. The button works independently. */
+.bz-site section{position:relative}
+.bz-anchor{position:absolute;top:0;left:0;scroll-margin-top:var(--nav)}
+.bz-figure figcaption{inset:0 0 -13px;align-items:end;pointer-events:none}
+.bz-figure button{pointer-events:auto}
+.bz-labels span{position:absolute;background:#111d15f5;padding:7px 12px;color:var(--white);border:1px solid #cbeca848;border-radius:4px;font:400 clamp(.69rem,1vw,.88rem)/1.25 var(--mono);opacity:0;transform:translateY(6px);transition:opacity .32s,transform .35s}
+.bz-labels span:after,.bz-labels span:before{position:absolute;content:"";top:50%;right:100%;width:38px;height:1px;background:var(--lime)}
+.bz-labels span:before{width:6px;height:6px;border-radius:50%;margin:-2px 38px 0 0}
+.bz-labels span:first-child{top:20%;right:6%}
+.bz-labels span:nth-child(2){top:57%;left:1%}
+.bz-labels span:nth-child(2):before,.bz-labels span:nth-child(2):after{left:100%;right:auto}
+.bz-labels span:nth-child(2):before{margin-left:38px}
+.bz-labels span:last-child{top:76%;right:2%}
+.bz-figure:is([data-detail=true],[data-reveal]):not([data-closed=true]) .bz-labels span{opacity:1;transform:none}
+.bz-figure .bz-labels span:nth-child(2){transition-delay:.05s}
+.bz-figure .bz-labels span:nth-child(3){transition-delay:.11s}
+.bzt-context{border-top:1px solid var(--line);padding-block:clamp(45px,5.6vw,100px);background:#19271e}
+.bzt-context .bz-wrap,.bzt-proof-inner{display:grid;grid-template-columns:44% 49%;align-items:center;justify-content:space-between}
+.bz-site .bzt-context h2{font-size:clamp(2rem,3.35vw,4rem);line-height:1.12}
+.bzt-context p{color:#d1ddce;max-width:51ch;font-size:clamp(1.05rem,1.39vw,1.36rem);line-height:1.6;text-wrap:pretty}
+.bzt-track{background:linear-gradient(#e5ebdf,#f4f6f0 24%,#f4f6f0 75%,#e9eee4);color:var(--ink)}
+.bzt-pin{padding-block:clamp(60px,7vw,114px);display:flex;align-items:center}
+.bzt-heading,.bzt-bar,.bzt-progress,.bzt-state,.bzt-controls,.bzt-paper,.bzt-doc-line,.bzt-doc-top,.bzt-doc-bottom{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.bzt-heading{margin-bottom:clamp(26px,3vw,45px);align-items:end}
+.bz-site .bzt-heading h2{font-size:clamp(2.1rem,3.42vw,3.9rem);letter-spacing:-.05em}
+.bzt-heading .bz-kicker,.bzt-proof .bz-kicker{color:#426427;margin-bottom:16px}
+.bzt-tabs{display:flex;gap:6px}
+.bz-site .bzt-tabs button{padding:0 clamp(9px,1.1vw,18px);min-height:44px;border-radius:6px;font-weight:500;font-size:.94rem;text-align:center;white-space:nowrap;transition:background .22s,color .22s}
+.bzt-tabs button span{font:400 .82rem var(--mono);margin-right:8px;color:#5b694f}
+.bzt-tabs button:hover{background:#e5eadf}
+.bzt-tabs button[aria-pressed=true]{color:#fff;background:#213a27}
+.bzt-tabs button[aria-pressed=true] span{color:var(--lime)}
+.bzt-window{background:white;box-shadow:0 24px 65px -36px #1f341e5c,0 1px 4px #1f341e0a;border-radius:13px;border:1px solid #ced8c9;overflow:hidden;font-variant-numeric:tabular-nums;--in:clamp(25px,3.05vw,52px)}
+.bzt-bar{border-bottom:1px solid #dce2d8;padding:18px var(--in);background:#fcfdfb;line-height:1.35;font-weight:600}
+.bzt-bar small{margin-left:5px;font-size:.94rem;color:#57624e;font-weight:400}
+.bzt-bar>span+span,.bzt-state{font:500 .78rem/1.45 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#536250}
+.bzt-split{display:grid;grid-template-columns:minmax(0,55fr) minmax(0,45fr)}
+.bzt-data,.bzt-detail{padding:var(--in);display:flex;flex-direction:column}
+.bzt-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;color:#4f6052;font-size:1rem}
+.bzt-summary strong{display:block;color:#1d2a1f;font-size:clamp(2.35rem,3.32vw,3.8rem);letter-spacing:-.05em;line-height:1.2;margin-top:7px;font-weight:500}
+.bzt-summary small{font-size:.48em;letter-spacing:-.04em}
+.bzt-table{margin:clamp(17px,2.2vw,36px) 0;flex:1}
+.bzt-table table{width:100%;border-collapse:collapse;text-align:right;font-size:.93rem}
+.bzt-table caption{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.bzt-table th,.bzt-table td{padding:10px 0;border-bottom:1px solid #1d331b1c;color:#2e3a2d;text-align:right}
+.bzt-table th{font-size:.86rem;color:#5b6759;font-weight:500}
+.bzt-table :is(th,td):first-child{text-align:left}
+.bzt-table i,.bzt-state i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c4cfc0;margin:0 7px 1px 0;transition:background .32s}
+.bzt-progress{font-size:.9rem;color:#41553e}
+.bzt-meter{height:6px;background:#e5ecdf;border-radius:5px;margin-top:11px;overflow:hidden}
+.bzt-meter span{display:block;background:#5d872b;transform:scaleX(0);height:100%;transform-origin:left;transition:transform .8s cubic-bezier(.2,.55,.17,1)}
+[data-stage="2"] .bzt-meter span{transform:scaleX(1)}
+[data-stage="2"] .bzt-table i{background:#669531}
+[data-stage="2"] .bzt-summary>div+div strong{color:#537721}
+.bzt-detail{background:#15261c;color:#fbfdf8;justify-content:center}
+.bzt-state{color:var(--lime);justify-content:start;gap:9px}
+.bzt-state i{margin:0;background:currentColor}
+[data-stage="0"] .bzt-state{color:#ffd28e}
+.bzt-detail h3{font-weight:500;font-size:clamp(1.8rem,2.35vw,2.7rem);letter-spacing:-.046em;line-height:1.12;margin:19px 0 12px}
+.bzt-detail p{font-size:clamp(1rem,1.22vw,1.17rem);line-height:1.55;color:#ced9ca;text-wrap:pretty;min-height:4.65em}
+.bzt-mini{padding-block:22px;margin:22px 0;border-block:1px solid #ffffff30}
+.bzt-rows{position:relative;min-height:49px;display:flex;flex-direction:column;justify-content:center}
+.bzt-rows span,.bzt-paper span{color:#c6d3c3;font-size:.91rem;display:block}
+.bzt-rows strong,.bzt-paper strong{display:block;font-weight:500;font-size:1.1rem}
+.bzt-rows svg{position:absolute;height:100%;max-width:34%;right:0;bottom:0;stroke-width:3;stroke:var(--lime)}
+.bzt-paper{justify-content:start;min-height:49px}
+.bzt-paper svg{color:var(--lime);flex:none}
+.bzt-paper .bzt-fold{color:var(--lime);padding:17px 6px 5px;border:1px solid currentColor;border-radius:3px;font:.85rem var(--mono)}
+.bzt-controls{justify-content:flex-start;flex-wrap:wrap;font-size:.9rem;gap:9px 16px}
+.bzt-controls a,.bzt-controls button{display:inline-flex;align-items:center;justify-content:center;min-height:45px}
+.bzt-controls :is(a,button):hover{text-decoration:underline;text-underline-offset:4px}
+.bzt-controls .bzt-next{background:var(--lime);color:#122008;padding:0 17px;border-radius:6px;font-weight:600;letter-spacing:-.01em;gap:12px}
+.bzt-next:after{content:"→";font:1.32rem/1 var(--sans);transition:transform .2s}
+.bzt-controls .bzt-next:hover{background:#d1fb99;text-decoration:none}
+.bzt-next:hover:after{transform:translateX(3px)}
+@media (min-width:1024px) and (min-height:805px) and (prefers-reduced-motion:no-preference){
+ .bzt-track{min-height:calc(200svh - var(--nav))}
+ .bzt-pin{position:sticky;top:var(--nav);min-height:calc(100svh - var(--nav));padding-block:32px}
+ .bzt-pin>.bz-wrap{max-width:1350px}
+}
+.bzt-proof{background:#edf2e9;color:var(--ink);border-bottom:1px solid var(--edge)}
+.bz-site .bzt-proof .bz-lede{color:#485747;font-size:clamp(1.02rem,1.3vw,1.24rem)}
+.bzt-proof .bz-link:after,.bzt-faq .bz-link:after{background:#587145}
+.bzt-proof .bz-button{background:var(--ink);color:white}
+.bzt-proof .bz-button:hover{background:#365839}
+.bzt-chain{margin-top:32px;border-top:1px solid var(--edge);padding-top:17px;max-width:50ch}
+.bzt-chain summary{font-weight:500;font-size:1rem;padding-block:8px}
+.bzt-chain p{color:#46563f;margin:9px 0}
+.bzt-chain a{text-decoration:underline;text-underline-offset:4px;color:#355922}
+.bzt-dossier{display:grid;place-items:center;padding:clamp(32px,4.5vw,80px) 24px;background-color:#dbe5d4;background-image:radial-gradient(#48653d37 .9px,transparent 1px);background-size:14px 14px;border-radius:10px;perspective:1100px}
+.bzt-page{width:min(95%,398px);padding:clamp(23px,2.55vw,43px);background:#fff;box-shadow:0 24px 54px -16px #364d3763,0 0 0 1px #0e211416;transform:rotateY(-8deg) rotateZ(3deg);transition:transform .55s ease;border-radius:2px;color:#536053;font-size:.91rem}
+.bzt-dossier:is(:hover,:focus-visible) .bzt-page{transform:rotateY(0) rotateZ(0) translateZ(23px)}
+.bzt-doc-top{font-weight:600;color:var(--ink);font-size:1.15rem;letter-spacing:-.04em;border-bottom:1px solid var(--ink);padding-bottom:15px}
+.bzt-doc-top span+span{font:500 .77rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#516c35}
+.bzt-doc-title{display:block;margin-top:26px;font-size:1.85rem;letter-spacing:-.05em;color:var(--ink);line-height:1.18}
+.bzt-doc-line{border-bottom:1px solid var(--edge);padding-block:10px;gap:6px}
+.bzt-doc-title+span{margin-bottom:18px;display:block}
+.bzt-doc-line strong{font-weight:500;color:var(--ink);text-align:right}
+.bzt-doc-bottom{padding-top:18px;color:#426223}
+.bzt-doc-bottom span{border-bottom:1px solid currentColor}
+.bzt-faq{border-top:1px solid var(--edge);background:#e8eee3}
+.bzt-faq .bz-link{margin-top:18px}
+@media (prefers-reduced-motion:no-preference){
+ html:has(.bz-site){scroll-behavior:smooth}
+ .bzt-mini{animation:bzt-arrive .38s ease both}
+ .bzt-rows path{transform-origin:bottom;animation:bzt-rise .44s ease backwards}
+ .bz-features svg{transition:transform .42s}
+ .bz-features article:hover svg{transform:translateY(-5px) rotateY(-22deg)}
+ @supports (animation-timeline:view()){
+  .bzt-window{animation:bzt-camera linear backwards;animation-timeline:view();animation-range:entry 0% entry 72%}
+  .bz-features svg{animation:bzt-icon linear backwards;animation-timeline:view();animation-range:entry 0% cover 25%}
+ }
+}
+@keyframes bzt-arrive{from{opacity:.5;transform:translateY(5px)}}
+@keyframes bzt-rise{from{transform:scaleY(.1)}}
+@keyframes bzt-camera{from{transform:perspective(1250px) rotateX(6deg) scale(.955)}}
+@keyframes bzt-icon{from{transform:translateY(24px) rotateY(-50deg)}}
+@media (prefers-reduced-motion:reduce){
+ html:has(.bz-site){scroll-behavior:auto}
+ .bzt-dossier .bzt-page,.bzt-dossier:hover .bzt-page{transform:none}
+}
+@media(max-width:1210px){
+ .bzt-heading{display:block}
+ .bzt-tabs{margin-top:20px}
+ .bzt-split{grid-template-columns:1fr 1fr}
+ .bzt-window{--in:25px}
+ .bzt-controls{gap:4px 11px;font-size:.875rem}
+ .bzt-controls .bzt-next{padding:0 14px;gap:8px}
+}
+@media(min-width:901px) and (max-width:990px){
+ .bz-links{gap:12px;font-size:.835rem}
+ .bz-site .bz-nav-cta{padding-inline:16px}
+ .bz-site .bz-brand{font-size:1.33rem}
+ .bz-header-inner{gap:10px}
+}
+@media(max-width:1000px){
+ .bzt-table table,.bzt-table th{font-size:.823rem}
+ .bzt-progress,.bzt-summary{font-size:.88rem}
+ .bzt-rows svg{width:29%}
+ .bzt-proof-inner{grid-template-columns:45% 50%}
+ .bzt-page{font-size:.82rem}
+ .bzt-context .bz-wrap{grid-template-columns:42% 52%}
+ .bzt-rows span{font-size:.85rem}
+}
+@media(max-width:900px){
+ .bzt-split{grid-template-columns:100%}
+ .bzt-table{display:none}
+ .bzt-data,.bzt-detail{padding:24px 30px}
+ .bzt-progress{margin-top:17px}
+ .bzt-detail p{min-height:0;max-width:53ch}
+ .bzt-detail h3{margin:12px 0 8px}
+ .bzt-mini{margin-block:17px;padding-block:16px}
+ .bzt-proof-inner,.bzt-context .bz-wrap{grid-template-columns:100%;gap:27px}
+ .bzt-context p{max-width:57ch}
+ .bzt-page{font-size:1rem}
+ .bzt-dossier{padding-block:45px}
+ .bz-site .bzt-proof .bz-lede{max-width:47ch}
+ .bzt-chain{max-width:56ch}
+ .bz-site .bzt-tabs button{padding-inline:18px}
+ .bz-site .bz-button{padding-inline:20px}
+}
+@media(max-width:760px){
+ .bz-figure figcaption{bottom:-19px}
+ .bz-labels span{padding:5px 7px;font-size:.66rem}
+ .bz-labels span:nth-child(2){top:54%}
+ .bz-labels span:last-child{right:0;top:73%}
+ .bz-site .bzt-heading h2{font-size:clamp(2.05rem,8.6vw,3.6rem)}
+ .bzt-heading{margin-bottom:18px}
+ .bzt-tabs{gap:0;justify-content:space-between}
+ .bz-site .bzt-tabs button{flex:1;display:flex;gap:4px;align-items:center;justify-content:center;font-size:.91rem;padding:0 6px}
+ .bzt-tabs button span{margin-right:3px}
+ .bzt-bar{font-size:.9rem;padding:13px 23px}
+ .bzt-bar small{font-size:.85rem}
+ .bzt-bar>span+span,.bzt-state{font-size:.73rem}
+ .bzt-controls{gap:3px 16px}
+ .bzt-doc-line{font-size:.89rem}
+ .bzt-table{display:none}
+ .bzt-data,.bzt-detail{padding:23px}
+ .bzt-page{width:min(100%,385px)}
+ .bzt-doc-bottom svg{height:49px;width:49px}
+ .bzt-dossier{padding:32px 27px}
+ .bzt-context{padding-block:44px}
+ .bzt-context .bz-wrap{gap:16px}
+ .bzt-detail h3{font-size:1.63rem}
+ .bzt-rows span,.bzt-paper span{font-size:.84rem}
+ .bzt-detail p{font-size:.97rem;line-height:1.48}
+ .bzt-paper strong,.bzt-rows strong{font-size:1rem}
+ .bz-site .bz-button{padding-inline:18px}
+}
+@media(max-width:525px){
+ .bzt-bar small{margin-left:0;display:block;font-size:.8rem}
+ .bzt-bar>span+span{max-width:12ch;text-align:right;font-size:.68rem}
+ .bzt-tabs button span{display:none}
+ .bz-site .bzt-tabs button{font-size:.855rem}
+ .bzt-summary{grid-template-columns:1.15fr 1fr;gap:4px;font-size:.81rem}
+ .bzt-summary strong{font-size:1.84rem;margin-top:4px}
+ .bzt-progress{font-size:.81rem;margin-top:15px}
+ .bzt-data,.bzt-detail{padding:19px}
+ .bzt-bar{padding:12px 19px}
+ .bzt-doc-line{font-size:.795rem}
+ .bzt-page{padding:20px}
+ .bzt-controls .bzt-next{width:100%;font-size:.95rem}
+ .bzt-controls{justify-content:space-between}
+ .bzt-detail:has(.bzt-controls a){padding-bottom:8px}
+ .bzt-doc-bottom{font-size:.88rem}
+ .bzt-mini{padding-block:12px;margin-block:14px}
+ .bz-site .bz-actions{gap:6px 15px}
+ .bz-site .bz-button{padding-inline:14px}
+}
+@media(max-width:380px){
+ .bz-site .bz-actions{gap:4px 13px}
+ .bz-site .bz-actions :is(.bz-link,.bz-button){font-size:.86rem}
+ .bz-site .bz-button{padding-inline:12px}
+ .bz-site .bzt-tabs button{padding:0 5px;font-size:.8rem}
+ .bzt-page{padding:16px}
+ .bzt-doc-line{font-size:.73rem}
+ .bzt-dossier{padding:24px 16px}
+ .bzt-data,.bzt-detail{padding:17px 15px}
+ .bzt-rows svg{width:22%}
+ .bzt-rows span{font-size:.79rem}
+ .bzt-progress,.bzt-summary{font-size:.75rem}
+ .bzt-bar{padding:10px 15px}
+ .bzt-paper span{font-size:.805rem}
+ .bz-labels span{font-size:.6rem}
+ .bz-labels span:last-child{top:71%}
+}
+
 `;
