@@ -527,8 +527,8 @@ function Navigation() {
 
 const pdfUrl = "/BurnZero-ejemplo.pdf";
 // This is a separate reference from the former site, not proof of the fictional record below.
-const testTransaction =
-  "https://sepolia.etherscan.io/tx/0x529f6cd24d243b1b5fd1ac73d501ca6222a716ab62f88784606074a4040f309b#eventlog";
+const testTxHash = "0x529f6cd24d243b1b5fd1ac73d501ca6222a716ab62f88784606074a4040f309b";
+const testTransaction = "https://sepolia.etherscan.io/tx/" + testTxHash;
 const lots = [
   ["01–07 sep", 34, 1590],
   ["08–14 sep", 35, 1710],
@@ -769,6 +769,102 @@ function ContextBand() {
   );
 }
 
+function TransactionReference() {
+  const hash = useRef<HTMLElement>(null);
+  const [copyState, setCopyState] = useState<"ready" | "copied" | "manual">("ready");
+
+  useEffect(() => {
+    if (copyState === "ready") return;
+    const timer = window.setTimeout(() => setCopyState("ready"), copyState === "copied" ? 2400 : 6000);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
+
+  async function copyHash() {
+    try {
+      await navigator.clipboard.writeText(testTxHash);
+      setCopyState("copied");
+    } catch {
+      const selection = window.getSelection();
+      if (hash.current && selection) {
+        const range = document.createRange();
+        range.selectNodeContents(hash.current);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      setCopyState("manual");
+    }
+  }
+
+  return (
+    <div className="bzt-tx">
+      <div className="bzt-tx-heading">
+        <span>Hash de transacción</span>
+        <button
+          type="button"
+          className="bzt-copy-hash"
+          onClick={copyHash}
+          aria-label={copyState === "copied" ? "Hash copiado" : "Copiar hash de transacción"}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {copyState === "copied" ? (
+              <path d="m3 10 5 5 9-10" />
+            ) : (
+              <>
+                <rect x="6.5" y="6.5" width="11" height="11" rx="2" />
+                <path d="M3 13.5a2 2 0 0 1-1-1.7V4a2 2 0 0 1 2-2h7.8a2 2 0 0 1 1.7 1" />
+              </>
+            )}
+          </svg>
+          {copyState === "copied" ? "Copiado" : "Copiar"}
+        </button>
+      </div>
+      <code ref={hash} dir="ltr" className="bzt-hash">
+        {testTxHash}
+      </code>
+      <span role="status" className={copyState === "manual" ? "bzt-copy-help" : "bzt-copy-status"}>
+        {copyState === "manual"
+          ? "Usa la opción Copiar sobre el hash seleccionado."
+          : copyState === "copied"
+            ? "Hash copiado."
+            : ""}
+      </span>
+      <a
+        className="bzt-explorer"
+        href={testTransaction}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="ver en blockchain (Etherscan de Sepolia, se abre en otra pestaña)"
+      >
+        ver en blockchain
+        <svg
+          width="17"
+          height="17"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 16 16 4M5 4h11v11" />
+        </svg>
+      </a>
+      <p>Transacción de prueba en Sepolia, independiente de este informe.</p>
+    </div>
+  );
+}
+
 function Evidence() {
   return (
     <section className="bzt-proof bz-section" id="evidencia">
@@ -794,19 +890,13 @@ function Evidence() {
               La referencia de la operación permite consultar su registro en un explorador. Este enlace abre
               una transacción de prueba en Sepolia, independiente del caso ficticio de Flota Modelo.
             </p>
-            <a href={testTransaction} rel="noopener noreferrer" target="_blank">
+            <a href={testTransaction + "#eventlog"} rel="noopener noreferrer" target="_blank">
               Ver transacción de prueba en Sepolia
             </a>
           </details>
         </div>
-        <a
-          className="bzt-dossier"
-          href={pdfUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Abrir informe de ejemplo en otra pestaña"
-        >
-          <div className="bzt-page">
+        <div className="bzt-dossier">
+          <article className="bzt-page" aria-label="Informe de ejemplo de Flota Modelo">
             <div className="bzt-doc-top">
               <span>BurnZero</span>
               <span>Ejemplo</span>
@@ -829,8 +919,16 @@ function Evidence() {
               <span>Saldo pendiente</span>
               <strong>0 t CO₂</strong>
             </div>
+            <TransactionReference />
             <div className="bzt-doc-bottom">
-              <span>Ver PDF de ejemplo</span>
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Ver PDF de ejemplo en otra pestaña"
+              >
+                Ver PDF de ejemplo
+              </a>
               <svg
                 width="78"
                 height="60"
@@ -853,8 +951,8 @@ function Evidence() {
                 <path d="M30 42l8 8 16-17" strokeWidth="3" />
               </svg>
             </div>
-          </div>
-        </a>
+          </article>
+        </div>
       </div>
     </section>
   );
@@ -1382,7 +1480,7 @@ const css = `
 .bzt-chain a{text-decoration:underline;text-underline-offset:4px;color:#355922}
 .bzt-dossier{display:grid;place-items:center;padding:clamp(32px,4.5vw,80px) 24px;background-color:#dbe5d4;background-image:radial-gradient(#48653d37 .9px,transparent 1px);background-size:14px 14px;border-radius:10px;perspective:1100px}
 .bzt-page{width:min(95%,398px);padding:clamp(23px,2.55vw,43px);background:#fff;box-shadow:0 24px 54px -16px #364d3763,0 0 0 1px #0e211416;transform:rotateY(-8deg) rotateZ(3deg);transition:transform .55s ease;border-radius:2px;color:#536053;font-size:.91rem}
-.bzt-dossier:is(:hover,:focus-visible) .bzt-page{transform:rotateY(0) rotateZ(0) translateZ(23px)}
+.bzt-dossier:is(:hover,:focus-within) .bzt-page{transform:rotateY(0) rotateZ(0) translateZ(23px)}
 .bzt-doc-top{font-weight:600;color:var(--ink);font-size:1.15rem;letter-spacing:-.04em;border-bottom:1px solid var(--ink);padding-bottom:15px}
 .bzt-doc-top span+span{font:500 .77rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#516c35}
 .bzt-doc-title{display:block;margin-top:26px;font-size:1.85rem;letter-spacing:-.05em;color:var(--ink);line-height:1.18}
@@ -1390,7 +1488,26 @@ const css = `
 .bzt-doc-title+span{margin-bottom:18px;display:block}
 .bzt-doc-line strong{font-weight:500;color:var(--ink);text-align:right}
 .bzt-doc-bottom{padding-top:18px;color:#426223}
-.bzt-doc-bottom span{border-bottom:1px solid currentColor}
+.bzt-page{position:relative;min-width:0}
+.bzt-doc-bottom a{border-bottom:1px solid currentColor}
+.bzt-doc-bottom a:after{content:"";position:absolute;inset:0}
+.bzt-doc-bottom a:hover{color:#243f10}
+.bzt-tx{position:relative;z-index:1;border-bottom:1px solid var(--edge);padding:4px 0 15px}
+.bzt-tx-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 5px;min-height:44px}
+.bzt-tx .bzt-copy-hash{display:inline-flex;align-items:center;justify-content:center;gap:5px;color:#416623;min-height:44px;font-size:.8rem;font-weight:500}
+.bzt-tx .bzt-copy-hash:hover{color:#172e0e;text-decoration:underline;text-underline-offset:3px}
+.bzt-tx .bzt-hash{display:block;width:min(34ch,100%);font:400 .82rem/1.52 var(--mono);color:var(--ink);background:none;padding:0;border:0;letter-spacing:0;word-break:break-all;white-space:normal;user-select:all;-webkit-user-select:all}
+.bzt-tx .bzt-explorer{display:flex;align-items:center;justify-content:center;gap:10px;border-radius:6px;min-height:45px;width:100%;margin-top:15px;background:#183420;color:#fff;font-size:.94rem;font-weight:500;line-height:1.2;transition:background .2s}
+.bzt-explorer svg{color:var(--lime);transition:transform .2s}
+.bzt-tx .bzt-explorer:hover{background:#2c522f}
+.bzt-explorer:hover svg{transform:translate(1px,-1px)}
+.bzt-tx p,.bzt-copy-help{display:block;font-size:.78rem;line-height:1.4;margin-top:10px;color:#526151;text-wrap:pretty}
+.bzt-copy-status{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+@media(max-width:525px){
+ .bzt-tx-heading{font-size:.8rem}
+ .bzt-tx .bzt-hash{font-size:clamp(.75rem,3.3vw,.82rem)}
+ .bzt-tx .bzt-copy-hash{font-size:.77rem}
+}
 .bzt-faq{border-top:1px solid var(--edge);background:#e8eee3}
 .bzt-faq .bz-link{margin-top:18px}
 @media (prefers-reduced-motion:no-preference){
@@ -1410,7 +1527,7 @@ const css = `
 @keyframes bzt-icon{from{transform:translateY(24px) rotateY(-50deg)}}
 @media (prefers-reduced-motion:reduce){
  html:has(.bz-site){scroll-behavior:auto}
- .bzt-dossier .bzt-page,.bzt-dossier:hover .bzt-page{transform:none}
+ .bzt-dossier .bzt-page,.bzt-dossier:is(:hover,:focus-within) .bzt-page,.bzt-explorer:hover svg{transform:none}
 }
 @media(max-width:1210px){
  .bzt-heading{display:block}
